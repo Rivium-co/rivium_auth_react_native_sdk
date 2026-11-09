@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://rivium.co">
-    <img src="https://rivium.co/logo.png" alt="Rivium" width="120" />
+    <img src="https://rivium.co/icon.svg" alt="Rivium" width="120" />
   </a>
 </p>
 
@@ -11,7 +11,6 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@rivium/auth-react-native"><img src="https://img.shields.io/npm/v/@rivium/auth-react-native.svg" alt="npm" /></a>
   <img src="https://img.shields.io/badge/React_Native-0.70+-61DAFB?logo=react&logoColor=black" alt="React Native 0.70+" />
   <img src="https://img.shields.io/badge/Expo-supported-000020?logo=expo&logoColor=white" alt="Expo supported" />
   <img src="https://img.shields.io/badge/TypeScript-5+-3178C6?logo=typescript&logoColor=white" alt="TypeScript 5+" />
@@ -31,6 +30,14 @@
 - **Same API as the web SDK**, pure TypeScript, no native code of its own
 
 ## Installation
+
+The package is published on [Rivium Center](https://center.rivium.co). Add this line to your project's `.npmrc`:
+
+```ini
+@rivium:registry=https://center.rivium.co/api/packages/rivium/npm/
+```
+
+Then install:
 
 ```bash
 npm install @rivium/auth-react-native react-native-keychain
@@ -171,6 +178,21 @@ const me = await auth.getMe();     // { id, anonymous, emailVerified, createdAt,
 await auth.signOut();              // this device
 await auth.signOutEverywhere();    // every device
 await auth.deleteAccount();        // deletes the user, then signs out (required by the App Store)
+```
+
+## Custom claims
+
+Your server sets custom claims for a user with the server secret (`setCustomUserClaims`, see
+[Custom claims](https://rivium.co/docs/auth/custom-claims)), for example `{ "plan": "pro" }`. Every token of the
+user carries them, and Rivium Sync rules read them as `auth.token.plan`. In the app, read them to show things
+(a "Pro" badge): access is still decided on the server.
+
+```ts
+const result = await auth.getTokenResult();
+if (result?.claims.plan === 'pro') showProBadge();
+
+// Right after your server changed the claims ("Check my purchase"):
+await auth.getTokenResult({ forceRefresh: true });
 ```
 
 ## Errors
