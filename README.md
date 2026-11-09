@@ -31,14 +31,6 @@
 
 ## Installation
 
-The package is published on [Rivium Center](https://center.rivium.co). Add this line to your project's `.npmrc`:
-
-```ini
-@rivium:registry=https://center.rivium.co/api/packages/rivium/npm/
-```
-
-Then install:
-
 ```bash
 npm install @rivium/auth-react-native react-native-keychain
 # or, with Expo
