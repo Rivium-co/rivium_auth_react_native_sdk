@@ -139,6 +139,46 @@ describe('<RiviumSignInScreen>', () => {
   });
 });
 
+describe('Send again (confirm your e-mail first)', () => {
+  it('shows Send again after EMAIL_NOT_VERIFIED, sends the typed e-mail and password, then the new-link text', async () => {
+    const f = fake(['password'], {
+      '/v1/password/sign-in': () => ({ status: 403, body: { code: 'EMAIL_NOT_VERIFIED', message: 'x' } }),
+      '/v1/email/resend-verification': () => ({ status: 202, body: { ok: true } }),
+    });
+    await mount(<RiviumSignInScreen auth={f.auth} options={{ continueUrl: 'https://app.example.com/' }} />);
+    expect(has('resend')).toBe(false);
+    type('email', 'ali@example.com');
+    type('password', 'a-good-password');
+    await press('sign-in');
+    expect(text()).toContain('Confirm your e-mail first.');
+    expect(text()).toContain('Send again');
+    await press('resend');
+    expect(f.bodies('/v1/email/resend-verification')).toEqual([
+      { email: 'ali@example.com', password: 'a-good-password', redirectUrl: `${BASE}/pages/verify`, continueUrl: 'https://app.example.com/' },
+    ]);
+    expect(has('sent')).toBe(true);
+    expect(text()).toContain('We sent a new link to ');
+    expect(text()).toContain('ali@example.com');
+  });
+
+  it('an error while sending shows like other errors', async () => {
+    const f = fake(['password'], {
+      '/v1/password/sign-in': () => ({ status: 403, body: { code: 'EMAIL_NOT_VERIFIED', message: 'x' } }),
+      '/v1/email/resend-verification': () => ({ status: 429, body: { code: 'RATE_LIMITED', message: 'hint for developers' } }),
+    });
+    await mount(<RiviumSignInScreen auth={f.auth} />);
+    type('email', 'ali@example.com');
+    type('password', 'pw');
+    await press('sign-in');
+    expect(text()).toContain('Send again');
+    await press('resend');
+    expect(has('error')).toBe(true);
+    expect(text()).toContain('Too many tries.');
+    expect(text()).not.toContain('hint for developers');
+    expect(has('sent')).toBe(false);
+  });
+});
+
 describe('<RiviumSignInModal>', () => {
   const modal = () => r.root.findAll((n) => n.type === 'Modal')[0];
 

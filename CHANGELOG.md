@@ -1,3 +1,19 @@
+## [0.5.0] - 2026-11-16
+
+- `resendVerification({ email, password, redirectUrl?, continueUrl? })`: for projects that require a confirmed e-mail.
+  When signing in fails with `EMAIL_NOT_VERIFIED`, this sends the confirmation link again. The e-mail and password
+  prove the account (a wrong pair fails with `INVALID_CREDENTIALS`, like signing in). It does not sign the user in,
+  and nothing is sent to an account that is already confirmed.
+- `continueUrl` on `signUpWithEmail`, `sendEmailVerification` and `sendPasswordReset` (and `resendVerification`): when
+  the link opens Rivium's own page, the page shows a "Continue" button to this address once the e-mail is confirmed or
+  the new password is saved. It must be one of your project's link addresses; `http://localhost:<port>` works for
+  development.
+- `sendEmailVerification`: `redirectUrl` is optional; without it the link opens Rivium's own confirm page.
+- When the project requires a confirmed e-mail, `signUpWithEmail` now always sends the confirmation e-mail (to Rivium's
+  own confirm page when there is no `redirectUrl`), so `verificationSent` is true.
+- Ready-made sign-in screen: after "Confirm your e-mail first", a "Send again" button sends a new confirmation link to
+  the address typed ("We sent a new link to …"). New option `continueUrl`, used for the confirm and reset links.
+
 ## [0.2.0] - 2026-11-05
 
 - `getTokenResult({ forceRefresh })`: the access token with its decoded fields, like Firebase's

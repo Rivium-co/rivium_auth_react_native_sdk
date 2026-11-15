@@ -171,6 +171,7 @@ function Home({ x }: { x: Ctx }) {
     <View>
       <Header x={x} title={c.title} />
       <ErrorBanner x={x} />
+      {c.canResend ? <LinkButton x={x} k="resend" label={t('resend')} onPress={c.resend} align="center" /> : null}
       {c.showPassword ? (
         <View style={s.form}>
           <Field x={x} k="email" label={t('email')} value={c.email} onChange={(v) => (c.email = v)} error={c.emailError} ltr keyboardType="email-address" autoComplete="email" textContentType="emailAddress" />
@@ -286,7 +287,7 @@ function Message({ x }: { x: Ctx }) {
       </View>
     );
   }
-  const key = c.sent === 'reset' ? 'resetSent' : c.sent === 'magicLink' ? 'linkSent' : 'verifySent';
+  const key = c.sent === 'reset' ? 'resetSent' : c.sent === 'magicLink' ? 'linkSent' : c.sent === 'resend' ? 'resendSent' : 'verifySent';
   const [before, after] = t(key).split('{email}');
   return (
     <View>

@@ -150,6 +150,89 @@ describe('e-mail sign-in', () => {
 
 });
 
+describe('confirm e-mail first: Send again', () => {
+  const notVerified = (resend: (body: any) => Reply) =>
+    fake(['password'], { '/v1/password/sign-in': () => err('EMAIL_NOT_VERIFIED', 403), '/v1/email/resend-verification': resend });
+
+  it('EMAIL_NOT_VERIFIED offers Send again; it sends the typed e-mail and password, then "new link", password cleared', async () => {
+    const f = notVerified(() => ({ status: 202, body: { ok: true } }));
+    const { c, signedIn } = await screen(f.auth);
+    expect(c.canResend).toBe(false);
+    c.email = ' ali@example.com ';
+    c.password = 'a-good-password';
+    await c.signIn();
+    expect(c.errorText).toBe('Confirm your e-mail first. Check your inbox.');
+    expect(c.canResend).toBe(true);
+    await c.resend();
+    expect(f.bodies('/v1/email/resend-verification')).toEqual([{ email: 'ali@example.com', password: 'a-good-password', redirectUrl: `${BASE}/pages/verify` }]);
+    expect([c.view, c.sent]).toEqual(['sent', 'resend']);
+    expect(c.strings.t('resendSent')).toBe('We sent a new link to {email}.');
+    expect(c.password).toBe('');
+    expect(c.busy).toBe(false);
+    expect(signedIn).toEqual([]);
+    expect(f.auth.isSignedIn).toBe(false);
+  });
+
+  it('passes the screen’s verifyRedirectUrl and continueUrl', async () => {
+    const f = notVerified(() => ({ status: 202, body: { ok: true } }));
+    const { c } = await screen(f.auth, { verifyRedirectUrl: 'https://app.example.com/verify', continueUrl: 'https://app.example.com/' });
+    c.email = 'ali@example.com';
+    c.password = 'pw';
+    await c.signIn();
+    await c.resend();
+    expect(f.bodies('/v1/email/resend-verification')[0]).toEqual({
+      email: 'ali@example.com',
+      password: 'pw',
+      redirectUrl: 'https://app.example.com/verify',
+      continueUrl: 'https://app.example.com/',
+    });
+  });
+
+  it('busy while sending: a second tap sends nothing more', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const f = notVerified(() => gate.then(() => ({ status: 202, body: { ok: true } })) as any);
+    const { c } = await screen(f.auth);
+    c.email = 'ali@example.com';
+    c.password = 'pw';
+    await c.signIn();
+    const first = c.resend();
+    await Promise.resolve();
+    expect(c.busy).toBe(true);
+    await c.resend();
+    release();
+    await first;
+    expect(f.bodies('/v1/email/resend-verification').length).toBe(1);
+  });
+
+  it('too many tries: the too-many text; wrong password: the sign-in message and no Send again', async () => {
+    let answer: Reply = err('RATE_LIMITED', 429);
+    const f = notVerified(() => answer);
+    const { c } = await screen(f.auth);
+    c.email = 'ali@example.com';
+    c.password = 'pw';
+    await c.signIn();
+    await c.resend();
+    expect(c.view).toBe('home');
+    expect(c.errorText).toBe('Too many tries. Wait a little and try again.');
+    expect(c.password).toBe('pw'); // kept on the form, as after any failed sign-in
+    answer = err('INVALID_CREDENTIALS', 401);
+    await c.signIn();
+    await c.resend();
+    expect(c.errorText).toBe('Wrong e-mail or password.');
+    expect(c.canResend).toBe(false);
+  });
+
+  it('other errors do not offer Send again', async () => {
+    const f = fake(['password'], { '/v1/password/sign-in': () => err('INVALID_CREDENTIALS', 401) });
+    const { c } = await screen(f.auth);
+    c.email = 'ali@example.com';
+    c.password = 'pw';
+    await c.signIn();
+    expect(c.canResend).toBe(false);
+  });
+});
+
 describe('3. sign-up', () => {
   const up = async (answer: unknown, options: SignInUiOptions = {}) => {
     const f = fake(['password'], { '/v1/password/sign-up': () => ({ status: 200, body: answer }) });
@@ -186,6 +269,11 @@ describe('3. sign-up', () => {
     expect(c.password).toBe('');
     expect(signedIn).toEqual([]);
   });
+
+  it('continueUrl goes with sign-up when the screen has one', async () => {
+    const { f } = await up({ userId: 'u9', verificationSent: true, session: null }, { continueUrl: 'https://app.example.com/' });
+    expect(f.bodies('/v1/password/sign-up')[0].continueUrl).toBe('https://app.example.com/');
+  });
 });
 
 describe('4. forgot password', () => {
@@ -201,6 +289,10 @@ describe('4. forgot password', () => {
     own.c.email = 'ali@example.com';
     await own.c.sendReset();
     expect(f.bodies('/v1/password/forgot')[1]).toEqual({ email: 'ali@example.com', redirectUrl: 'https://app.example.com/reset' });
+    const cont = await screen(f.auth, { continueUrl: 'https://app.example.com/' });
+    cont.c.email = 'ali@example.com';
+    await cont.c.sendReset();
+    expect(f.bodies('/v1/password/forgot')[2]).toEqual({ email: 'ali@example.com', continueUrl: 'https://app.example.com/' });
   });
 });
 
@@ -404,5 +496,7 @@ describe('strings', () => {
       expect(s.t('title')).toBe('Sign in');
     }
     expect(uiStrings('en').error('NOPE')).toBe('Something went wrong. Try again.');
+    expect(uiStrings('en').t('resend')).toBe('Send again');
+    expect(uiStrings('en').t('resendSent')).toBe('We sent a new link to {email}.');
   });
 });

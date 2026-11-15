@@ -27,6 +27,7 @@
 - **Expo or bare**: `react-native-keychain` or `expo-secure-store`
 - **Fresh tokens**: the access token is renewed before it expires; concurrent calls share one renewal
 - **One user for every Rivium product**: hand the token to Rivium Sync, Chat, Push and A/B Testing
+- **Ready-made sign-in screen**, like FirebaseUI
 - **Same API as the web SDK**, pure TypeScript, no native code of its own
 
 ## Installation
@@ -119,15 +120,66 @@ When the user signs in or out, ask the other SDKs to fetch a new token (for exam
 `RiviumSync.refreshUserToken()` and `RiviumAbTesting.refreshUserToken()`), ideally from `onAuthStateChanged`. More:
 [Use with other Rivium products](https://rivium.co/cloud/rivium-auth/docs/other-products).
 
+## Ready-made sign-in screen
+
+Like FirebaseUI: Rivium's sign-in screen, with no forms to build. It shows only the methods turned on in the Console
+and answers once the user signed in, or `null` when they closed it.
+
+```tsx
+import { useRiviumSignIn } from '@rivium/auth-react-native/ui';
+
+function Account() {
+  const signIn = useRiviumSignIn(auth, { appName: 'My Shop' });
+  return (
+    <>
+      <Button
+        title="Sign in"
+        onPress={async () => {
+          const result = await signIn.open();
+          if (result) console.log('signed in', result.userId);
+        }}
+      />
+      {signIn.element}
+    </>
+  );
+}
+```
+
+It is the whole screen on phones and a centred card on tablets (600dp and wider), and it cannot be closed while a
+sign-in runs. To put the form on a screen of your own: `<RiviumSignInScreen auth={auth} options={...}
+onSignedIn={(r) => ...} />`; the modal as a component: `<RiviumSignInModal auth={auth} visible={...} onClose={...}
+onSignedIn={...} />`.
+
+| Option | What it does |
+|---|---|
+| `appName`, `logo` | The title ("Sign in to My Shop") and an image above it (`require('./icon.png')` or `{ uri }`) |
+| `languageCode` | The language of the e-mails sent from the screen (the screen itself is in English). Default: the phone's language. Ignored when you set `auth.languageCode` yourself |
+| `color` | The button colour, for example `#1f6feb`. Dark mode follows the system |
+| `allowGuest` | Shows "Continue as guest" when anonymous sign-in is on. Off by default: every guest is a new user and counts toward your plan |
+| `google`, `apple` | A function that gets an ID token for the hashed nonce it is given (your Google / Apple sign-in library). The button shows only when you pass it |
+| `magicLinkRedirectUrl` | A link that opens your app; shows the magic link button. Your app finishes it with `signInWithMagicLink` |
+| `verifyRedirectUrl`, `resetRedirectUrl` | Your own pages for the confirm and reset links. Default: Rivium's pages |
+| `continueUrl` | One of your project's link addresses. Rivium's confirm and reset pages show a "Continue" button to it when they are done |
+| `openUrl` | Opens the Telegram bot link (only an `https://t.me` link). Default: `Linking.openURL`; `null` shows the link as text |
+
+When the project requires a confirmed e-mail and someone signs in before confirming, the screen says so and offers
+"Send again": it sends a new confirmation link to the address they typed.
+
+It uses only React Native's own components: nothing more to install.
+
 ## Sign-in methods
 
 ```typescript
 // E-mail + password
 await auth.signUpWithEmail({ email, password, redirectUrl: 'myapp://verify' });
 await auth.signInWithEmail({ email, password });
-await auth.sendPasswordReset({ email, redirectUrl: 'myapp://reset' });
+await auth.sendPasswordReset({ email, redirectUrl: 'myapp://reset' }); // no redirectUrl: Rivium's reset page
 await auth.resetPassword({ token, password });          // token from the link's ?token=
 await auth.verifyEmail({ token });
+await auth.sendEmailVerification({ redirectUrl: 'myapp://verify' }); // the signed-in user
+
+// Not confirmed yet (signing in failed with EMAIL_NOT_VERIFIED): send the confirmation link again
+await auth.resendVerification({ email, password });
 
 // Magic link
 await auth.sendMagicLink({ email, redirectUrl: 'myapp://magic' });
@@ -139,6 +191,30 @@ await auth.verifyTelegramCode({ phone: '+37491234567', code: '123456' });
 ```
 
 `redirectUrl` must start with one of the redirect URLs allowed in your project's Rivium Auth settings.
+
+`resendVerification` is for projects that require a confirmed e-mail: the e-mail and password prove the account (a
+wrong pair fails with `INVALID_CREDENTIALS`, like signing in). It does not sign the user in, and nothing is sent to an
+account that is already confirmed. It takes the same optional `redirectUrl` as `signUpWithEmail`.
+
+```typescript
+try {
+  await auth.signInWithEmail({ email, password });
+} catch (e) {
+  if (isRiviumAuthError(e) && e.code === 'EMAIL_NOT_VERIFIED') {
+    await auth.resendVerification({ email, password });
+  }
+}
+```
+
+**`continueUrl`**: when a confirm or reset link opens Rivium's own page (no `redirectUrl`), the page shows a
+"Continue" button to this address once the e-mail is confirmed or the new password is saved, so people get back to
+your app or site. `signUpWithEmail`, `sendEmailVerification`, `sendPasswordReset` and `resendVerification` take it. It
+must be one of your project's link addresses (Console › Auth › Settings); `http://localhost:<port>` works for
+development.
+
+```typescript
+await auth.sendPasswordReset({ email, continueUrl: 'https://myshop.example/' });
+```
 
 ### Apple and Google
 
@@ -187,6 +263,18 @@ if (result?.claims.plan === 'pro') showProBadge();
 await auth.getTokenResult({ forceRefresh: true });
 ```
 
+## E-mail language
+
+Confirm e-mail, password reset and magic-link e-mails go out in the language you set, like Firebase's `languageCode`.
+Unset, the project's template language from the Console applies. Edit the texts in **Console › Rivium Auth › Email
+templates**.
+
+```ts
+auth.languageCode = 'de'; // or auth.useDeviceLanguage()
+```
+
+See [Email templates](https://rivium.co/docs/auth/email-templates).
+
 ## Errors
 
 Every failure is a `RiviumAuthError` with a `code`:
@@ -212,8 +300,8 @@ Common codes: `INVALID_CREDENTIALS`, `EMAIL_TAKEN`, `WEAK_PASSWORD`, `EMAIL_NOT_
 
 ## Example app
 
-[`example-app/`](example-app) is a React Native app (iOS and Android) with anonymous sign-in, e-mail sign-up and
-sign-in, sign-out, account deletion and the current user id. It uses this SDK from the repository
+[`example-app/`](example-app) is a React Native app (iOS and Android) with the ready-made sign-in screen, anonymous
+sign-in, e-mail sign-up and sign-in, sign-out, account deletion and the current user id. It uses this SDK from the repository
 (`"@rivium/auth-react-native": "file:.."`). See [example-app/README.md](example-app/README.md) to run it.
 
 ## Documentation

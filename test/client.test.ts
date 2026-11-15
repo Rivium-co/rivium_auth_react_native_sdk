@@ -304,6 +304,71 @@ describe('account', () => {
   });
 });
 
+describe('confirm and reset links', () => {
+  it('resendVerification posts e-mail and password with the public key only and stays signed out', async () => {
+    const { server, auth } = setup();
+    server.overrides.set('/v1/email/resend-verification', () => ({ status: 202, body: { ok: true } }));
+    await expect(auth.resendVerification({ email: 'a@b.co', password: 'longpassword' })).resolves.toBeUndefined();
+    const call = server.calls.at(-1)!;
+    expect(call).toMatchObject({ method: 'POST', path: '/v1/email/resend-verification' });
+    expect(call.body).toEqual({ email: 'a@b.co', password: 'longpassword' }); // no continueUrl / redirectUrl when not given
+    expect(call.headers['x-api-key']).toBe(API_KEY);
+    expect(call.headers.Authorization).toBeUndefined();
+    expect(auth.isSignedIn).toBe(false);
+    expect(auth.currentUserId).toBeNull();
+  });
+
+  it('resendVerification sends redirectUrl and continueUrl when given', async () => {
+    const { server, auth } = setup();
+    server.overrides.set('/v1/email/resend-verification', () => ({ status: 202, body: { ok: true } }));
+    await auth.resendVerification({ email: 'a@b.co', password: 'pw', redirectUrl: 'https://app.example.com/verify', continueUrl: 'https://app.example.com/' });
+    expect(server.calls.at(-1)!.body).toEqual({ email: 'a@b.co', password: 'pw', redirectUrl: 'https://app.example.com/verify', continueUrl: 'https://app.example.com/' });
+  });
+
+  it('resendVerification throws the server code and keeps a signed-in user signed in', async () => {
+    const { server, auth } = setup();
+    await auth.signInAnonymously();
+    for (const [code, status] of [['INVALID_CREDENTIALS', 401], ['USER_DISABLED', 403], ['RATE_LIMITED', 429], ['INVALID_INPUT', 400], ['METHOD_DISABLED', 403]] as const) {
+      server.overrides.set('/v1/email/resend-verification', () => ({ status, body: { code, message: 'x' } }));
+      const e = await auth.resendVerification({ email: 'a@b.co', password: 'pw' }).catch((x) => x);
+      expect(e).toBeInstanceOf(RiviumAuthError);
+      expect([e.code, e.status]).toEqual([code, status]);
+    }
+    expect(auth.currentUserId).toBe('ru_user1');
+  });
+
+  it('continueUrl goes with sign-up, the reset link and the verification e-mail only when given', async () => {
+    const { server, auth } = setup();
+    server.overrides.set('/v1/password/sign-up', () => ({ status: 200, body: { userId: 'ru_new', verificationSent: true, session: null } }));
+    server.overrides.set('/v1/password/forgot', () => ({ status: 202 }));
+    server.overrides.set('/v1/email/send-verification', () => ({ status: 202 }));
+    const bodies = (p: string) => server.calls.filter((c) => c.path === p).map((c) => c.body);
+
+    await auth.signUpWithEmail({ email: 'a@b.co', password: 'longpassword' });
+    await auth.signUpWithEmail({ email: 'a@b.co', password: 'longpassword', continueUrl: 'https://app.example.com/' });
+    expect(bodies('/v1/password/sign-up')).toEqual([
+      { email: 'a@b.co', password: 'longpassword' },
+      { email: 'a@b.co', password: 'longpassword', continueUrl: 'https://app.example.com/' },
+    ]);
+
+    await auth.sendPasswordReset({ email: 'a@b.co' });
+    await auth.sendPasswordReset({ email: 'a@b.co', continueUrl: 'http://localhost:3000/' });
+    expect(bodies('/v1/password/forgot')).toEqual([{ email: 'a@b.co' }, { email: 'a@b.co', continueUrl: 'http://localhost:3000/' }]);
+
+    await auth.signInAnonymously();
+    await auth.sendEmailVerification({ redirectUrl: 'https://app.example.com/verify' });
+    await auth.sendEmailVerification();
+    await auth.sendEmailVerification({ redirectUrl: 'https://app.example.com/verify', continueUrl: 'https://app.example.com/' });
+    const sv = server.calls.filter((c) => c.path === '/v1/email/send-verification');
+    expect(sv.map((c) => c.body)).toEqual([
+      { redirectUrl: 'https://app.example.com/verify' },
+      {},
+      { redirectUrl: 'https://app.example.com/verify', continueUrl: 'https://app.example.com/' },
+    ]);
+    expect(sv[0]!.headers.Authorization).toMatch(/^Bearer /);
+  });
+});
+
 describe('nonce', () => {
   it('built-in sha256 matches known vectors and Web Crypto', async () => {
     const enc = new TextEncoder();
@@ -323,11 +388,11 @@ describe('nonce', () => {
 describe('sdk header', () => {
   it('every request carries X-Rivium-SDK: auth-react-native/<package.json version>', async () => {
     const { version } = JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf8'));
-    expect(version).toBe('0.4.0');
+    expect(version).toBe('0.5.0');
     const { server, auth } = setup();
     await auth.signInAnonymously();
     await auth.signOut();
     expect(server.calls.length).toBeGreaterThanOrEqual(2);
-    for (const c of server.calls) expect(c.headers['X-Rivium-SDK']).toBe('auth-react-native/0.4.0');
+    for (const c of server.calls) expect(c.headers['X-Rivium-SDK']).toBe('auth-react-native/0.5.0');
   });
 });
