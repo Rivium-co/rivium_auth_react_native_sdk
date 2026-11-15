@@ -113,7 +113,7 @@ describe('<RiviumSignInScreen>', () => {
     const f = fake(['telegram'], { '/v1/telegram/code': () => ({ status: 200, body: { sent: false, botUrl: 'https://t.me/tikashop_bot', expiresIn: 0 } }) });
     await mount(<RiviumSignInScreen auth={f.auth} />);
     await press('telegram');
-    type('phone', '+98 912 345 6789');
+    type('phone', '+44 7700 900 123');
     await press('send-code');
     expect(text()).toContain('@tikashop_bot');
     await press('bot-link');
@@ -121,7 +121,7 @@ describe('<RiviumSignInScreen>', () => {
     act(() => r.unmount());
     await mount(<RiviumSignInScreen auth={f.auth} options={{ openUrl: null }} />);
     await press('telegram');
-    type('phone', '+989123456789');
+    type('phone', '+447700900123');
     await press('send-code');
     expect(has('bot-link')).toBe(false);
     expect(el('bot-text').props.selectable).toBe(true);

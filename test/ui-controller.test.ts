@@ -324,9 +324,9 @@ describe('5. Telegram', () => {
     c.go('telegramPhone');
     await c.sendTelegramCode();
     expect(c.errorText).toBe('Check what you entered.'); // no phone
-    c.phone = '+98 (912) 345-6789';
+    c.phone = '+44 (7700) 900-123';
     await c.sendTelegramCode();
-    expect(f.bodies('/v1/telegram/code')[0]).toEqual({ phone: '+989123456789' });
+    expect(f.bodies('/v1/telegram/code')[0]).toEqual({ phone: '+447700900123' });
     for (const unsafe of ['javascript:alert(1)', 'http://t.me/x', 'https://t.me.evil.com/x', 'https://t.me@evil.com/x', 'https://evil.com/t.me', 'https://t.me:8443/x', 'https://t.me\\@evil.com']) {
       bot = unsafe;
       await c.sendTelegramCode();
@@ -350,14 +350,14 @@ describe('5. Telegram', () => {
     expect(c.errorText).toBe('This code is wrong or has expired.');
     c.code = '123456';
     await c.verifyTelegramCode();
-    expect(f.bodies('/v1/telegram/verify').at(-1)).toEqual({ phone: '+989123456789', code: '123456' });
+    expect(f.bodies('/v1/telegram/verify').at(-1)).toEqual({ phone: '+447700900123', code: '123456' });
     expect(signedIn).toEqual([{ userId: 'u1' }]);
   });
 
   it('no openUrl: the link is not opened', async () => {
     const f = fake(['telegram'], { '/v1/telegram/code': () => ({ status: 200, body: { sent: false, botUrl: 'https://t.me/tikashop_bot', expiresIn: 0 } }) });
     const { c } = await screen(f.auth, { openUrl: null });
-    c.phone = '+989123456789';
+    c.phone = '+447700900123';
     await c.sendTelegramCode();
     expect(c.safeBotUrl).toBe('https://t.me/tikashop_bot');
     await expect(c.openBot()).resolves.toBeUndefined();
